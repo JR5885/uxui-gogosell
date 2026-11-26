@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GOGOSELL 改版原型</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 設計工具般的原型檢視器，工程與老闆都能點著看
+   IDEA: 設計交付檔：左邊畫面清單、中間裝置畫布、右邊元件檢視
+   PICTURE: 中間是一支可操作的手機（或後台畫面），狀態可切換
+   COLOUR and TYPE: 中性灰底工具介面；原型內用「主題色」變數，可在 D3 畫面換色；Noto Sans TC
+   LAYOUT: 頂列 → 三欄（畫面｜畫布＋狀態切換｜元件檢視）；窄螢幕改成上下排 */
+:root{color-scheme:light;--th:#1f3a6b;--ink:#1d1d1f;--mute:#6b6b70;--line:#e2e2e6;--tool:#f3f3f5;--red:#e5484d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:14px/1.5 "Noto Sans TC",system-ui,sans-serif;color:var(--ink);background:var(--tool)}
+button{font:inherit;cursor:pointer}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;background:#1d1d1f;color:#fff}
+.top b{font-size:15px}.top span{color:#aaa;font-size:13px}
+.top a{color:#fff;font-size:13px;margin-left:auto}
+.main{display:grid;grid-template-columns:230px minmax(0,1fr) 290px;min-height:calc(100vh - 46px)}
+@media(max-width:1000px){.main{grid-template-columns:1fr}.side,.insp{max-height:none}}
+.side{background:#fff;border-right:1px solid var(--line);padding:12px;overflow:auto;max-height:calc(100vh - 46px)}
+.side h3,.insp h3{font-size:12px;color:var(--mute);margin:14px 0 6px;font-weight:500}
+.side button{display:block;width:100%;text-align:left;border:0;background:none;padding:7px 8px;border-radius:6px;min-height:36px;color:var(--ink)}
+.side button small{color:var(--mute);margin-left:4px}
+.side button[aria-current=true]{background:#e8e8ec;font-weight:700}
+.side button:focus-visible,.states button:focus-visible{outline:2px solid var(--red)}
+.canvas{display:flex;flex-direction:column;align-items:center;padding:20px 12px 28px;background:#e9e9ee radial-gradient(#c9ccd4 1px,transparent 1px) 0 0/16px 16px;overflow:auto}
+.ttl{align-self:stretch;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;margin-bottom:12px}
+.ttl h2{margin:0;font-size:18px}
+.ttl .tags a{font-size:12px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:1px 8px;margin-right:4px;color:var(--ink);text-decoration:none}
+.states{display:flex;flex-wrap:wrap;gap:6px;background:#fff;border-radius:22px;padding:5px;margin:14px 0 4px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.states button{border:0;background:none;border-radius:18px;padding:0 14px;min-height:36px;color:var(--mute)}
+.states button[aria-pressed=true]{background:var(--ink);color:#fff}
+#dev{width:100%;display:flex;justify-content:center}
+.note{font-size:12px;color:var(--mute);text-align:center;max-width:520px}
+/* device */
+.phone{width:375px;max-width:100%;height:760px;background:#fff;border:10px solid #111;border-radius:46px;position:relative;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.18)}
+.admin{width:980px;max-width:100%;height:620px;background:#fafafa;border:2px solid #333;border-radius:10px;position:relative;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.14)}
+.sb{height:34px;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:12px;font-weight:700}
+.scr{position:absolute;inset:34px 0 0;overflow:auto;padding:0 14px 70px}
+.admin .scr{inset:0;padding:0}
+.bar{display:flex;align-items:center;gap:8px;height:44px;border-bottom:1px solid var(--line);margin:0 -14px;padding:0 14px;font-weight:700;background:#fff;position:sticky;top:0;z-index:3}
+.srch{flex:1;height:32px;border:1px solid #ccc;border-radius:16px;padding:6px 12px;font-size:12px;color:#999;font-weight:400}
+.cats{display:flex;gap:16px;overflow-x:auto;padding:8px 0;font-size:14px;white-space:nowrap}
+.cats button{border:0;background:none;padding:4px 0;color:var(--mute);min-height:32px}
+.cats button.on{color:var(--th);font-weight:700;border-bottom:2px solid var(--th)}
+.chip{display:inline-flex;align-items:center;border:1px solid #ccc;border-radius:14px;padding:2px 11px;font-size:12px;margin:3px 4px 3px 0;background:#fff;min-height:28px;color:var(--ink)}
+.chip.on{background:var(--th);border-color:var(--th);color:#fff}
+.ph{background:repeating-linear-gradient(45deg,#efefef 0 8px,#e5e5e5 8px 16px);border-radius:8px;position:relative;display:flex;align-items:center;justify-content:center;font-size:11px;color:#999}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.card{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;position:relative;font-size:12px}
+.card .ph{height:150px;border-radius:0}
+.card .p{padding:6px 8px}
+.brand{font-weight:700}.t2{font-weight:300;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:justify}
+.price{font-weight:700;font-size:14px}
+.badge{position:absolute;top:6px;left:6px;background:#fff;border:1px solid var(--th);color:var(--th);font-size:10px;padding:0 6px;border-radius:4px;z-index:2}
+.star{position:absolute;top:5px;right:6px;width:26px;height:26px;border:1.5px solid #555;border-radius:50%;background:transparent;z-index:2;font-size:12px;display:flex;align-items:center;justify-content:center;padding:0}
+.star.on{background:var(--th);border-color:var(--th);color:#fff}
+.nav{position:absolute;left:0;right:0;bottom:0;height:62px;border-top:1px solid var(--line);background:rgba(246,246,246,.88);backdrop-filter:blur(6px);display:flex;justify-content:space-around;align-items:center;font-size:11px;z-index:4}
+.nav span{position:relative;text-align:center}
+.cnt{position:absolute;top:-9px;right:-14px;background:var(--th);color:#fff;border-radius:9px;font-size:10px;padding:0 5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid #444;border-radius:8px;padding:0 14px;min-height:40px;background:#fff;font-size:13px;color:var(--ink)}
+.btn.pri{background:var(--th);border-color:var(--th);color:#fff}
+.btn.full{display:flex;width:100%;margin-top:8px}
+.box{border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;margin:8px 0}
+.lbl{font-size:12px;color:var(--mute);margin:10px 0 4px}
+.in{border:1px solid #ccc;border-radius:8px;padding:8px 10px;font-size:13px;background:#fff}
+.err{color:var(--red);font-size:12px}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:18px 18px 0 0;padding:14px;box-shadow:0 -6px 20px rgba(0,0,0,.15);z-index:6}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.35);z-index:5}
+.steps{display:flex;justify-content:space-between;text-align:center;font-size:11px;gap:4px}
+.steps div{flex:1;border:1px solid var(--line);border-radius:8px;padding:6px 2px;background:#fff}
+.ahd{height:44px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 16px;font-weight:700;gap:10px}
+.menu{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px;background:#fff;border-bottom:1px solid var(--line)}
+.menu button{border:1px solid var(--line);background:#fff;border-radius:16px;padding:0 12px;min-height:32px;font-size:13px;color:var(--ink)}
+.menu button.on{background:var(--th);border-color:var(--th);color:#fff}
+.pad{padding:12px 16px}
+.row{display:flex;gap:10px;align-items:center}
+.drag{border:1px solid var(--line);background:#fff;border-radius:8px;padding:10px 12px;margin:6px 0;cursor:grab;display:flex;gap:10px;align-items:center}
+.drag.over{border-top:3px solid var(--red)}
+[data-c]{outline-offset:2px}
+[data-c].sel{outline:2px dashed var(--red)!important}
+.ov{position:absolute;inset:0;z-index:8;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px}
+.sk{width:100%;height:16px;border-radius:6px;background:linear-gradient(90deg,#eee,#f7f7f7,#eee);background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.sk{animation:none}}
+.toast{position:absolute;left:50%;top:60px;transform:translateX(-50%);background:#1d1d1f;color:#fff;border-radius:18px;padding:8px 16px;font-size:13px;z-index:9;white-space:nowrap}
+.insp{background:#fff;border-left:1px solid var(--line);padding:12px 14px;overflow:auto;max-height:calc(100vh - 46px)}
+.insp table{width:100%;border-collapse:collapse;font-size:12px}
+.insp td{border-bottom:1px solid var(--line);padding:5px 4px;vertical-align:top}
+.insp td:first-child{color:var(--mute);white-space:nowrap;width:64px}
+.clist button{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 8px;margin:4px 0;font-size:12px;min-height:34px}
+.clist button[aria-pressed=true]{border-color:var(--red);background:#fff4f4}
+.pal{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pal button{border:1px solid var(--line);border-radius:8px;background:#fff;padding:6px;font-size:11px;min-height:56px}
+.pal i{display:block;height:28px;border-radius:5px;margin-bottom:4px}
+</style>
+</head>
+<body>
+<header class="top"><b>GOGOSELL 改版原型</b><span id="crumb"></span><a href="https://claude.ai/artifact/8QN5qdLLnLxsmjGpKsucuj">回 PRD</a></header>
+<div class="main">
+<nav class="side" id="side" aria-label="畫面清單"></nav>
+<main class="canvas">
+<div class="ttl"><h2 id="stitle"></h2><div class="tags" id="stags"></div></div>
+<div id="dev"></div>
+<div class="states" role="group" aria-label="狀態切換" id="states"></div>
+<p class="note">線框原型：版面與互動以此為準；色碼、字型、LOGO 等老闆定案。點畫面上的元件，右側顯示規格。</p>
+</main>
+<aside class="insp" aria-label="元件檢視"><h3>對應</h3><div id="meta"></div><h3>元件（點選查看）</h3><div class="clist" id="clist"></div><h3>規格</h3><table id="spec"><tbody></tbody></table></aside>
+</div>
+
+<script>
+{
+const SHEET='https://claude.ai/artifact/Vo8kj4k6J4yjDMUcu92j2e#sheet-sht_mbgy3btr34.0';
+const g=n=>`<a href="${SHEET}~A${n+1}-P${n+1}">G-${String(n).padStart(2,'0')}</a>`;
+const nav=(fav=12)=>`<div class="nav" data-c="底欄"><span>首頁</span><span>★ 收藏<i class="cnt">${fav}</i></span><span style="font-size:22px;color:var(--th)">＋</span><span>通知<i class="cnt">3</i></span><span>我的</span></div>`;
+const card=(b,t,p,on)=>`<div class="card" data-c="商品卡"><span class="badge" data-c="放心買標誌">放心買</span><button class="star${on?' on':''}" data-c="收藏星" data-act="star" aria-label="收藏">${on?'★':'☆'}</button><div class="ph">商品照</div><div class="p"><div class="brand" data-c="品牌名">${b}</div><div class="t2" data-c="商品標題">${t}</div><div class="price">NT$ ${p}</div></div></div>`;
+const cats=['推薦','包包','配件','手錶','珠寶','服飾','其他'];
+const S=[
+{id:'home',grp:'買家',name:'首頁',req:['B1','B4','B8'],gs:[36,40,62],f:'phone',html:()=>`<div class="bar">☰<div class="srch" data-c="搜尋框">搜尋勞力士、鑽戒、名牌包</div>🛒</div>
+<div class="cats" data-c="類別列">${cats.map((c,i)=>`<button class="${i==1?'on':''}" data-act="cat">${c}</button>`).join('')}</div>
+<div data-c="排序列"><span class="chip">人氣 ⇅</span><span class="chip on">最新</span><span class="chip">價格 ⇅</span><span class="chip" data-act="go" data-to="filter">篩選</span></div>
+<div class="lbl" id="catname">包包｜熱門品牌</div><div class="row" data-c="熱門品牌">${['Chanel','Hermès','LV','Goyard'].map(b=>`<div class="ph" style="width:72px;height:52px">${b}</div>`).join('')}</div>
+<div class="g2" style="margin-top:10px">${card('Louis Vuitton','LV 棋盤托特包 白棋盤 A4 可入 大概 9 新 四角乾淨背帶成色完美','28,800')}${card('Chanel','CF 黑金羊皮 晶片款 硬底','58,999',1)}${card('Hermès','Herbag 31 金棕色銀扣','81,800')}${card('Miu Miu','Matelassé 真皮相機包','11,800')}</div>${nav()}`,
+empty:'這個分類還沒有商品<br><span class="btn">看看其他分類</span>',err:'載入失敗，請檢查網路<br><span class="btn">重新載入</span>',ok:'已收藏',
+comps:[['類別列','橫向分頁','推薦｜包包｜配件｜手錶｜珠寶｜服飾｜其他','點選或左右滑切換，不跳新頁','高 44｜選中：主題色字＋2px 底線'],['排序列','標籤列','人氣｜最新｜價格｜篩選','點「篩選」開一頁式篩選','高 32｜選中：主題色底白字'],['熱門品牌','橫向列','該類熱門品牌照片','點品牌進品牌頁','72×52｜圓角 8'],['商品卡','卡片','放心買標誌、收藏星、品牌、標題、價格','點卡片進商品頁','寬 (375−38)/2｜圓角 10'],['收藏星','圖示鈕','☆／★','點一下收藏，實心表示已收藏','26×26 圓形｜透明無底色｜收藏後主題色'],['商品標題','文字','最多 2 行','超過顯示「…」','12px 細體｜左右對齊'],['底欄','固定列','首頁｜收藏（數字）｜＋｜通知（數字）｜我的','滑動時微透明','高 62｜霧白 88% 不透明']]},
+{id:'cat',grp:'買家',name:'分類頁',req:['B2','B6'],gs:[37,32,33],f:'phone',html:()=>`<div class="bar">← <div class="srch">搜尋品牌、型號</div></div><div class="row" style="align-items:flex-start;margin-top:10px">
+<div style="width:72px" data-c="大類欄">${['包包','配件','手錶','珠寶','服飾','其他'].map((c,i)=>`<button class="chip${i==0?' on':''}" style="width:68px;justify-content:center" data-act="big">${c}</button>`).join('')}</div>
+<div style="flex:1" id="subs" data-c="小類區">${subs('包包')}</div></div>${nav()}`,
+empty:'這個分類還沒有商品<br><span class="btn">看看其他分類</span>',err:'分類載入失敗<br><span class="btn">重新載入</span>',ok:'已切換分類',
+comps:[['大類欄','直向選單','包包｜配件｜手錶｜珠寶｜服飾｜其他','點選只切換右側，不跳頁','寬 72｜選中主題色'],['小類區','照片格','第二層標題＋小類實物照片','點小類進商品列表','3 欄｜照片 64 高｜圓角 8｜照片由 Jack 提供']]},
+{id:'filter',grp:'買家',name:'一頁式篩選',req:['B3'],gs:[38],f:'phone',html:()=>`<div class="bar">← 商品</div><div class="g2" style="margin-top:10px">${card('Chanel','CF 黑金','58,999')}${card('Dior','Book Tote','62,000')}</div><div class="dim"></div><div class="sheet" data-c="篩選面板" style="height:80%;overflow:auto"><div style="text-align:center;font-weight:700">篩選</div>
+${[['商品狀況',['不限','全新','二手']],['有無提袋',['不限','有','沒有']],['有無保卡',['不限','有','沒有']],['商品保固',['不限','有','沒有']]].map(([k,o])=>`<div class="lbl">${k}</div><div data-c="條件標籤">${o.map((x,i)=>`<button class="chip${i==0?' on':''}" data-act="pick">${x}</button>`).join('')}</div>`).join('')}
+<div class="lbl">價格區間</div><div class="row"><div class="in" style="flex:1">最低價</div>—<div class="in" style="flex:1">最高價</div></div>
+<div class="row" style="margin-top:16px" data-c="底部按鈕"><button class="btn" style="flex:1" data-act="clear">清除篩選</button><button class="btn pri" style="flex:1" data-act="toast" data-msg="已套用篩選">確定</button></div></div>`,
+empty:'沒有符合的商品<br><span class="btn">清除篩選</span>',err:'篩選失敗，請再試一次',ok:'已套用篩選',
+comps:[['篩選面板','底部彈出','所有條件在同一頁','由下往上彈出','高 80%｜上圓角 18'],['條件標籤','單選標籤','不限／選項','點選直接切換，不跳頁','高 28｜選中主題色底'],['底部按鈕','按鈕組','清除篩選｜確定','確定後關閉並套用','高 40']]},
+{id:'pdp',grp:'買家',name:'商品頁',req:['B4','B5'],gs:[40,41,42,43],f:'phone',html:()=>`<div class="ph" style="height:300px;margin:0 -14px;border-radius:0">商品大圖（左右滑）</div><div class="brand" style="margin-top:10px" data-c="品牌名">Louis Vuitton</div><div class="t2" style="font-size:14px" data-c="商品標題">LV 棋盤托特包 白棋盤 A4 可入 大概 9 新 四角乾淨背帶成色完美 多張細照請放大檢視</div><div class="price" style="font-size:20px">NT$ 28,800</div>
+<button class="box row" style="width:100%;text-align:left" data-c="放心買入口" data-act="go" data-to="assure"><span class="badge" style="position:static">放心買</span>專業鑑定 NT$ 399，正品有保障 ›</button>
+<div class="box" style="font-size:12px;color:#999">賣家 0002｜認證賣家</div>
+<div class="nav" data-c="購買列" style="justify-content:flex-start;gap:12px;padding:0 12px;background:#fff"><button class="star" style="position:static" data-act="star" data-c="收藏鍵">☆</button><span id="favn">收藏（21）</span><span>💬<br>聊聊</span><span class="btn" style="flex:1">議價</span><span class="btn pri" style="flex:1">購買</span></div>`,
+empty:'此商品已售出<br><span class="btn">看相似商品</span>',err:'商品載入失敗<br><span class="btn">重新載入</span>',ok:'已加入收藏',
+comps:[['商品標題','文字','最多 2 行','與外層一致','14px 細體'],['放心買入口','列','放心買｜專業鑑定 NT$ 399','點開放心買說明頁','高 48｜取代原「交易安全保障」'],['收藏鍵','圖示＋數字','收藏（21）','點一下收藏，數字 +1','圓潤透明星'],['購買列','固定列','收藏｜聊聊｜議價｜購買','—','高 62']]},
+{id:'assure',grp:'買家',name:'放心買說明',req:['B5'],gs:[42,43],f:'phone',html:()=>`<div class="bar"><button class="btn" style="min-height:32px" data-act="go" data-to="pdp">✕</button>放心買</div><div class="ph" style="height:100px;margin:12px 0" data-c="LOGO 區">放心買 LOGO（待老闆）</div><b>人工＋AI 鑑定＋國際證書</b><p style="font-size:13px;margin:4px 0">每件 NT$ 399，買家自由選擇加購。</p>
+<div class="steps" data-c="4 步流程"><div>🚚<br>商品送至平台</div><div>🔍<br>檢查商品狀況</div><div>🛡<br>鑑定是否正品</div><div>📦<br>出貨給買家</div></div>
+<div class="lbl">常見問題</div><div data-c="常見問題">${['鑑定要多久？','不通過怎麼辦？','鑑定報告怎麼看？'].map(q=>`<details class="box"><summary>${q}</summary><p style="font-size:12px;margin:6px 0 0">回答內容待 Jack 提供。</p></details>`).join('')}</div>`,
+empty:'說明內容準備中',err:'說明頁載入失敗<br><span class="btn">重新載入</span>',ok:'—',
+comps:[['LOGO 區','圖片','放心買 LOGO','—','待老闆提供'],['4 步流程','步驟條','送至平台→檢查→鑑定→出貨','—','4 等分'],['常見問題','摺疊列','3 題','點擊展開','文案待 Jack']]},
+{id:'camera',grp:'買家',name:'相機搜圖',req:['B7'],gs:[44,39],f:'phone',html:()=>`<div class="bar">← 拍照找相似</div><div class="row" style="margin-top:10px"><div class="ph" style="width:96px;height:96px">你拍的照片</div><div class="box" style="flex:1;margin:0" data-c="AI 摘要"><b>AI 摘要</b><br><span style="font-size:12px">Louis Vuitton｜Damier 棋盤格｜托特包｜白色系</span></div></div>
+<div class="lbl">相似商品</div><div class="g2" data-c="相似商品">${card('Louis Vuitton','棋盤托特','28,800')}${card('Louis Vuitton','Neverfull MM','46,000')}</div>${nav()}`,
+empty:'找不到相似商品<br><span class="btn">換一張照片</span>',err:'辨識不到商品，請重拍<br><span class="btn pri">重拍</span>',ok:'已找到 6 件相似商品',
+comps:[['AI 摘要','卡片','品牌｜款式｜花色｜品類','—','外部用量費待報價'],['相似商品','2 欄商品卡','至少 6 件','點進商品頁','同首頁商品卡']]},
+{id:'fav',grp:'買家',name:'我的收藏',req:['B9'],gs:[63],f:'phone',html:()=>`<div class="bar">← 我的收藏</div><div class="srch" style="margin:10px 0">搜尋我的收藏</div><div data-c="分類標籤">${['全部','包包','配件','手錶','珠寶','服飾'].map((c,i)=>`<button class="chip${i==0?' on':''}" data-act="pick">${c}</button>`).join('')}</div>
+<div class="g2" style="margin-top:8px">${card('Miu Miu','Matelassé 相機包','11,800',1)}${card('Chanel','CF 黑金','58,999',1)}</div>${nav(12)}`,
+empty:'還沒有收藏<br><span class="btn">去逛逛</span>',err:'收藏載入失敗',ok:'已移除收藏',
+comps:[['分類標籤','單選標籤','全部｜包包｜…','只用分類，不用進階篩選（方案二，待老闆選）','高 28'],['底欄','固定列','收藏顯示自己的收藏數','—','數字徽章主題色']]},
+{id:'post1',grp:'賣家',name:'上架：分類與放心買',req:['C1','B6','C6'],gs:[67,32,46],f:'phone',html:()=>`<div class="bar">← 新上架</div><b style="display:block;margin:12px 0 6px">你想上架什麼類型的商品？</b>
+<div data-c="分類選擇">${['包包','配件','手錶','珠寶 › 天然珠寶 › 鑽石 › 戒指','服飾','其他'].map((c,i)=>`<div class="box" style="${i==3?'border-color:var(--th)':''}">${c} ›</div>`).join('')}</div>
+<b style="display:block;margin:12px 0 6px">放心買鑑定流程</b><div class="steps" data-c="4 步流程"><div>送至平台</div><div>檢查狀況</div><div>鑑定正品</div><div style="border-color:var(--th)">出貨給買家</div></div>
+<div class="box" data-c="放心買選項"><label><input type="radio" name="as" checked> 「放心買」鑑定，正品有保障</label><br><label><input type="radio" name="as"> 不需鑑定</label></div>`,
+empty:'—',err:'分類載入失敗',ok:'已選擇分類',
+comps:[['分類選擇','逐層清單','6 大類逐層選到最後一層','點選往下一層','與買家分類同一套'],['4 步流程','步驟條','加第 4 步「出貨給買家」','—','—'],['放心買選項','單選','放心買鑑定｜不需鑑定','—','照片數量說明那列拿掉']]},
+{id:'post2',grp:'賣家',name:'上架：照片',req:['C2'],gs:[51,52],f:'phone',html:()=>`<div class="bar">← 新上架</div><div class="lbl">正面（需去背）</div><div class="row" data-c="正面照"><div class="ph" style="width:110px;height:110px;border:2px solid var(--th)">去背後</div><button class="btn">✎ 編輯去背</button></div>
+<div class="lbl">其他照片（不去背）</div><div class="g3" data-c="其他照片" style="grid-template-columns:repeat(4,1fr)">${Array.from({length:7},(_,i)=>`<div class="ph" style="height:70px">${i+2}</div>`).join('')}<div class="ph" style="height:70px;background:#fff;border:1.5px dashed #999;font-size:20px">＋</div></div>
+<button class="btn full pri" data-c="多選按鈕" data-act="toast" data-msg="已加入 8 張照片">從相簿一次多選</button><button class="btn full" data-c="拍攝提示">拍攝（左上角顯示範例圖）</button>`,
+empty:'還沒有照片<br><span class="btn pri">從相簿多選</span>',err:'第 4 張上傳失敗<br><span class="btn">只重傳這張</span>',ok:'8 張照片上傳完成',
+comps:[['正面照','照片格','唯一需要去背的一張','點「編輯去背」','110×110'],['其他照片','照片格','不去背，可刪除','長按拖曳換順序','4 欄｜70 高'],['多選按鈕','按鈕','從相簿一次多選','依順序填入照片格','上傳時間待廠商提出'],['拍攝提示','相機畫面','左上角範例圖','參考 LegitApp','—']]},
+{id:'post3',grp:'賣家',name:'上架：運費與聲明',req:['C4','C5'],gs:[53,68],f:'phone',html:()=>`<div class="bar">← 新上架</div><div class="lbl">售價（NT$）</div><div class="in">58,000</div><div class="lbl">運費（NT$）</div><div class="in" data-c="運費欄" style="border-color:var(--red)">501</div><div class="err">運費最高 500 元</div>
+<div class="lbl">附件（可複選，待 Jack 確認）</div><div><span class="chip on">原廠盒</span><span class="chip on">防塵袋</span><span class="chip">保卡</span><span class="chip">購證</span></div>
+<b style="display:block;margin:14px 0 4px">上架聲明（必填）</b><div data-c="上架聲明">${['我聲明本商品為正品','照片為本人拍攝或已取得授權','商品不在禁止交易品項之列','了解出貨時需全程錄影存證'].map(t=>`<label class="box" style="display:block"><input type="checkbox" data-act="decl"> <b>${t}</b><br><small style="color:#999">簡化說明待 Jack</small></label>`).join('')}</div>
+<button class="btn full pri" id="pub" disabled style="opacity:.4" data-c="發布鈕">一鍵發布</button>`,
+empty:'—',err:'發布失敗，請再試一次',ok:'已送出，審核中',
+comps:[['運費欄','數字輸入','上限 500','超過顯示提示、不能送出','—'],['上架聲明','勾選 4 條','黑字標題＋簡短說明','全部勾選才可發布','—'],['發布鈕','按鈕','一鍵發布','聲明未全勾時停用','主題色']]},
+{id:'draft',grp:'賣家',name:'離開確認與接續',req:['C3'],gs:[51],f:'phone',html:()=>`<div class="bar">← 新上架</div><div class="box" data-c="接續提示" style="border-color:var(--th)">🕘 上次還有一份沒發完<div class="row" style="margin-top:8px"><span class="btn pri" style="flex:1">接續上次</span><span class="btn" style="flex:1">重新開始</span></div></div>
+<div class="lbl">分類</div><div class="in">包包 › 女包 › 肩背包</div><button class="btn full" data-act="leave">← 按返回試試</button><div id="leave"></div>`,
+empty:'—',err:'草稿同步失敗，已存在本機',ok:'草稿已儲存',
+comps:[['離開確認','底部彈窗','保留並離開｜繼續編輯','拿掉「不保留直接離開」','—'],['接續提示','卡片','接續上次｜重新開始','重開 App 也會出現','—']]},
+{id:'reject',grp:'賣家',name:'退件後編輯照片',req:['C7'],gs:[59],f:'phone',html:()=>`<div class="bar">← 賣家後台</div><div><span class="chip">草稿</span><span class="chip on">審核中</span><span class="chip">販售中</span></div>
+<div class="box" data-c="退件卡"><div class="row" style="align-items:flex-start"><div class="ph" style="width:64px;height:64px">商品</div><div style="flex:1;font-size:12px"><b>Dior 淺藍色 Cigale 小號</b><br><span class="err">未通過 AI 審核：第 3、7 張照片重複，請換掉後重新送出</span></div></div>
+<div class="row" style="margin-top:8px"><button class="btn pri" data-c="編輯照片鈕" data-act="toast" data-msg="已開啟照片格，換完重新送審">編輯照片</button><span class="btn">改價格</span><span class="btn">停止販售</span></div></div>
+<div class="g3" style="grid-template-columns:repeat(4,1fr)" data-c="被退照片">${Array.from({length:8},(_,i)=>`<div class="ph" style="height:62px;${i==2||i==6?'border:2px solid var(--red)':''}">${i==2||i==6?'重複':i+1}</div>`).join('')}</div>`,
+empty:'沒有被退件的商品',err:'重新送審失敗',ok:'已重新送出審核（編號不變）',
+comps:[['退件卡','卡片','退件原因（點名第幾張）','—','原因紅字'],['編輯照片鈕','按鈕','編輯照片','只開照片格，其他欄位不用重填','主題色'],['被退照片','照片格','紅框標出被退照片','換完重新送審','—']]},
+{id:'splash',grp:'系統',name:'啟動畫面',req:['D1'],gs:[45],f:'phone',html:()=>`<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--th);color:#fff" data-c="品牌識別"><div class="ph" style="width:96px;height:96px;border-radius:22px;background:#fff">LOGO</div><b style="font-size:24px">GOGOSELL</b><span>買賣精品・更簡單・更安心</span></div>
+<div class="dim" style="z-index:6"></div><div class="sheet" style="bottom:120px;left:20px;right:20px;border-radius:16px;z-index:7;text-align:center" data-c="歡迎彈窗"><b>歡迎來到 GOGOSELL</b><p style="font-size:13px;text-align:left">🛡 專業鑑定<br>🤝 安心交易<br>💬 專業客服</p><small>● ○</small><button class="btn pri full" data-act="toast" data-msg="進入首頁">立即開始 ›</button></div>`,
+empty:'—',err:'—',ok:'第二次開啟只顯示 Logo 1–2 秒',
+comps:[['品牌啟動','全螢幕','Logo，1–2 秒','每次開 App','—'],['品牌識別','全螢幕','品牌名＋標語','僅第一次','標語以老闆定案為準'],['歡迎彈窗','彈窗 2 張','特色＋立即開始','僅第一次，可關閉','—']]},
+{id:'signup',grp:'系統',name:'註冊頁',req:['D2'],gs:[69],f:'phone',html:()=>`<div style="background:var(--th);color:#fff;margin:0 -14px;padding:18px;text-align:center;font-weight:700" data-c="頂部">秒售 GOGOSELL</div><div class="row" style="margin:12px 0"><span class="btn" style="flex:1">登入</span><span class="btn pri" style="flex:1">註冊會員</span></div>
+<div class="lbl">性別（選填）</div><div data-c="性別標籤"><button class="chip on" data-act="pick">女</button><button class="chip" data-act="pick">男</button><button class="chip" data-act="pick">不公開</button></div><div class="lbl">常用地區</div><div class="in">台灣 ▾</div><button class="btn pri full" style="margin-top:20px">完成註冊</button>
+<p style="font-size:12px;color:#999">到「後台主題色」換色，這頁會跟著變。</p>`,
+empty:'—',err:'手機號碼格式錯誤',ok:'註冊完成',
+comps:[['頂部','色帶','品牌名','跟主題色','—'],['性別標籤','單選','女｜男｜不公開','—','選中主題色']]},
+{id:'history',grp:'買家',name:'瀏覽記錄與購物車',req:['D4'],gs:[70],f:'phone',html:()=>`<div class="bar">← 瀏覽記錄</div><div class="lbl">今天</div>${['Chanel CF 黑金｜NT$ 58,999','Hermès Herbag 31｜NT$ 81,800'].map(t=>`<div class="row box" data-c="記錄列"><div class="ph" style="width:56px;height:56px"></div>${t}</div>`).join('')}<div class="lbl">昨天</div><div class="row box" style="opacity:.5" data-c="記錄列"><div class="ph" style="width:56px;height:56px"></div>Miu Miu 相機包｜已售出</div>
+<div class="lbl">購物車是空的時候</div><div class="box" data-c="購物車空狀態" style="text-align:center;color:#999">購物車是空的<br>最近看過 ↓</div>${nav()}`,
+empty:'還沒有瀏覽記錄<br><span class="btn">去逛逛</span>',err:'載入失敗',ok:'已清除瀏覽記錄',
+comps:[['記錄列','清單','依時間新到舊','已售出或下架顯示灰色、不能加入購物車','保留天數與件數待定'],['購物車空狀態','區塊','最近看過','—','—']]},
+{id:'amenu',grp:'後台',name:'後台選單',req:['A1'],gs:[10,12,19],f:'admin',html:()=>`<div class="ahd">管理後台 <span class="chip">最高權限管理員</span></div><div class="menu" data-c="一級選單">${['總覽','審核與風控','客服對話','交易','爭議','金流／結算','商品／內容','帳號／營運','設定／紀錄'].map((m,i)=>`<button class="${i==2?'on':''}" data-act="menu">${m}</button>`).join('')}</div>
+<div class="pad" id="subm" data-c="二級選單">${subm('客服對話')}</div>`,
+empty:'—',err:'權限不足',ok:'—',
+comps:[['一級選單','分頁','9 類','點選切換二級','選中主題色'],['二級選單','標籤列','依一級切換','買家實名、訊息審核、問答審核已拿掉','—']]},
+{id:'acs',grp:'後台',name:'客服工作台',req:['A2'],gs:[15,16,17],f:'admin',html:()=>`<div class="ahd">客服工作台</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px 16px" data-c="指標">${[['今日諮詢數',28],['已回覆',22],['待回覆',6],['滿意度','96%']].map(([k,v])=>`<div class="box" style="margin:0">${k}<br><b style="font-size:20px">${v}</b></div>`).join('')}</div>
+<div style="display:grid;grid-template-columns:240px 1fr 240px;gap:10px;padding:0 16px;height:470px">
+<div class="box" style="margin:0" data-c="對話列表"><div class="srch" style="margin-bottom:6px">搜尋會員、訂單編號、訊息</div>${['全部','未讀','處理中','已關閉'].map((t,i)=>`<button class="chip${i==0?' on':''}" data-act="pick">${t}</button>`).join('')}<p style="font-size:12px">0042｜Goyard 肩帶…<br>0158｜訂單 7xf2rb…</p></div>
+<div class="box" style="margin:0;display:flex;flex-direction:column" data-c="對話區"><div style="flex:1;font-size:13px"><div style="background:#f1f1f1;border-radius:10px;padding:6px 10px;width:65%">請問這個包可以看細節照嗎？</div><div class="ph" style="width:140px;height:90px;margin:10px 0 0 auto">客服傳的照片</div></div><div>${['常見問題','物流說明','退款流程','鑑定服務'].map(t=>`<span class="chip">${t}</span>`).join('')}</div><div class="row" style="margin-top:6px"><span class="btn">📎 圖片</span><div class="srch">輸入訊息</div><button class="btn pri" data-act="toast" data-msg="已送出">送出</button></div></div>
+<div class="box" style="margin:0;font-size:12px" data-c="訂單欄"><b>訂單資訊</b><div class="ph" style="height:70px;margin:6px 0">商品</div>Goyard 附件肩帶<br>NT$ 98,999｜7xf2rb<br>信用卡｜鑑定中<div>${['查看訂單','申請退貨','轉交專員','關閉對話'].map(t=>`<span class="chip">${t}</span>`).join('')}</div><div class="lbl">客服備註</div><div class="in">已請賣家補細節照</div><small style="color:#999">11/24 10:20 Vicky 更新</small></div></div>`,
+empty:'目前沒有對話',err:'訊息含聯絡方式，已扣住待審',ok:'已送出',
+comps:[['指標','4 個數字卡','今日諮詢｜已回覆｜待回覆｜滿意度','—','—'],['對話列表','清單','4 分頁＋搜尋','點選開對話','寬 240'],['對話區','聊天','可傳圖片＋4 快捷鍵','—','—'],['訂單欄','側欄','訂單、快速功能、內部備註','訊息含訂單編號時自動帶出','不顯示完整電話地址']]},
+{id:'aappr',grp:'後台',name:'鑑定工作台',req:['A3'],gs:[23,24],f:'admin',html:()=>`<div class="ahd">鑑定工作台</div><div class="pad" data-c="7 分頁">${['待處理','鑑定中','已通過','已寄出','不通過','已退件','全部'].map((t,i)=>`<button class="chip${i==1?' on':''}" data-act="pick">${t}</button>`).join('')}</div>
+<div class="box" style="margin:0 16px" data-c="案件卡"><b>訂單 677xf2rb｜NT$ 98,999｜鑑定費 NT$ 399</b> <span class="chip" style="float:right">鑑定中</span><br><span style="font-size:13px">賣家 0002 → 買家 0042｜Goyard 附件肩帶｜收件 2026/11/12 17:17</span>
+<div style="margin-top:10px" data-c="操作按鈕"><span class="btn">細節查驗報告</span> <button class="btn pri" data-act="toast" data-msg="已通過，移到「已寄出」">通過並寄給買家</button> <span class="btn">通過（稍後再寄）</span> <button class="btn" style="color:var(--red);border-color:var(--red)" data-act="reject">不通過（全額退款買家）</button> <span class="btn">要求補充資料</span></div><div id="cf"></div></div>`,
+empty:'這個分頁目前沒有案件',err:'狀態更新失敗，請重新整理',ok:'已通過並寄出',
+comps:[['7 分頁','分頁','加「鑑定中」「已寄出」','—','—'],['操作按鈕','按鈕組','5 個操作','「不通過」先跳確認','不通過用紅框']]},
+{id:'acat',grp:'後台',name:'分類拖曳排序',req:['A4'],gs:[66],f:'admin',html:()=>`<div class="ahd">商品分類</div><div class="pad" style="max-width:560px" id="dl" data-c="拖曳清單">${['包包｜男包、女包','配件｜男士、女士','手錶｜男錶、女錶','珠寶｜品牌珠寶、天然珠寶','服飾｜男裝、女裝、鞋子、圍巾','其他'].map(t=>`<div class="drag" draggable="true">⋮⋮ <b>${t.split('｜')[0]}</b><small style="color:#999">${t.split('｜')[1]||''}</small></div>`).join('')}</div><p class="pad" style="font-size:12px;color:#999">試著拖曳「珠寶」到第一位。</p>`,
+empty:'還沒有分類',err:'儲存失敗，已還原順序',ok:'順序已儲存，前台已更新',
+comps:[['拖曳清單','可拖曳清單','大類與子類','放下即存；紅線為放下位置','寫入操作軌跡']]},
+{id:'arej',grp:'後台',name:'退件視窗',req:['A5'],gs:[71],f:'admin',html:()=>`<div class="ahd">貼文管理 › 待審</div><div class="dim"></div><div class="sheet" style="left:25%;right:25%;bottom:60px;border-radius:14px" data-c="退件視窗"><b>退件</b><div class="lbl">引用站規條號（選填）</div>
+<select class="in" style="width:100%" data-act="rule" data-c="條號下拉"><option value="">不指定條號</option><option>01 仿冒品、贗品與贓物</option><option>06 洗版與重複張貼</option><option>16 商品刊登不實</option></select>
+<label style="font-size:13px"><input type="checkbox"> 記為違反此條（累計 3 次停權）</label><div class="lbl">補充說明（會顯示給賣家）</div><textarea class="in" id="rt" rows="3" style="width:100%" data-c="說明欄"></textarea>
+<div>${['商品資訊不完整','品牌選錯','照片不足','成色與照片不符','售價明顯有誤'].map(t=>`<span class="chip">${t}</span>`).join('')}</div><div style="margin-top:10px"><button class="btn pri" data-act="toast" data-msg="已退件並通知賣家">退件並通知賣家</button> <span class="btn">取消</span></div></div>`,
+empty:'—',err:'退件失敗，請再試一次',ok:'已退件並通知賣家',
+comps:[['條號下拉','下拉','站規 01–99','選了就帶入罐頭文字','罐頭文字待 Jack'],['說明欄','多行文字','自動帶入，可修改','—','—']]},
+{id:'atheme',grp:'後台',name:'主題色 12 組',req:['D3'],gs:[61],f:'admin',html:()=>`<div class="ahd">網站設定 › 主題色</div><div class="pad"><p style="font-size:13px">點一組會立刻套用到這份原型的所有畫面（首頁、註冊頁…）。新增的 3 組待老闆決定。</p><div class="pal" data-c="色塊">${PAL.map(([n,c,nw])=>`<button data-act="theme" data-col="${c}" style="${nw?'border:2px dashed var(--red)':''}"><i style="background:${c}"></i>${n}${nw?'（新增）':''}</button>`).join('')}</div><p style="font-size:12px;color:#999">每組附字色，深底配淺字、淺底配深字，對比至少 4.5:1。</p></div>`,
+empty:'—',err:'套用失敗',ok:'主題已套用，所有用戶立刻看到',
+comps:[['色塊','色票格','現有 9 組＋新增 3 組','點選先預覽，確定才生效','含品牌色珊瑚橘 #FF563F（建議）']]}
+];
+const PAL=[['質感咖','#6b4f3a'],['海軍藍','#1f3a6b'],['鐵灰黑金','#3a3a3a'],['墨綠','#2f5d50'],['酒紅','#6e1f2a'],['灰藍綠','#3f6670'],['靛紫','#4b3a74'],['玫瑰棕','#8a5a55'],['摩卡灰','#7a706a'],['珊瑚橘','#FF563F',1],['新增色 2','#9b7b4f',1],['新增色 3','#4f6b8a',1]];
+function subs(b){const m={包包:[['女包',['斜背包','肩背包','手提包','後背包','其他']],['男包',['斜背包','肩背包','手提包','後背包','其他']]],配件:[['女士',['長夾','短夾','項鍊','耳環','戒指','手環']],['男士',['長夾','短夾','皮帶','眼鏡']]],手錶:[['手錶',['男錶','女錶']]],珠寶:[['品牌珠寶',['項鍊','耳環','戒指','手環','其他']],['天然珠寶',['鑽石','翡翠','藍寶石','紅寶石','祖母綠','水晶']]],服飾:[['男裝',['外套','西裝','上身','下身']],['女裝',['外套','洋裝','上身','下身']],['鞋子',['男鞋','女鞋']]],其他:[['其他',['其他']]]};return m[b].map(([h,l])=>`<div class="lbl">${h}</div><div class="g3">${l.map(x=>`<div style="text-align:center;font-size:11px"><div class="ph" style="height:64px">照片</div>${x}</div>`).join('')}</div>`).join('')}
+function subm(m){const s={總覽:['待辦數量','平台概況','內部作業重點公告'],審核與風控:['賣家審核','檢舉','跳單訊號','貼文管理'],客服對話:['客服工作台','自動回答 FAQ','訊息客服 LINE 串接（待決定）'],交易:['搬磚採購','鑑定','鑑定費率','拍賣管理','委託寄賣／賣斷'],爭議:['爭議處理','仲裁管理','退款項目'],'金流／結算':['金流對帳','待撥款','提領撥款','退款管理','財務報表','收款金鑰'],'商品／內容':['批量匯入','商品自動化','品牌','分類','上架照片範例','排行榜'],'帳號／營運':['賣家管理','使用者','行銷推播','首頁橫幅','優惠券','限時補貼'],'設定／紀錄':['網站設定','外部金鑰','條款','操作軌跡']};return `<b>${m}</b><div style="margin-top:6px">${s[m].map(x=>`<span class="chip">${x}</span>`).join('')}</div>`+(m=='審核與風控'?`<p style="font-size:12px;color:var(--red)">已拿掉：買家實名、訊息審核、問答審核</p>`:'')}
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cur=0,state='default',selC=null;
+const grps=[...new Set(S.map(s=>s.grp))];
+$('side').innerHTML=grps.map(gp=>`<h3>${gp}</h3>`+S.map((s,i)=>s.grp==gp?`<button data-i="${i}">${s.name}<small>${s.req.join('、')}</small></button>`:'').join('')).join('');
+const STATES=[['default','預設'],['loading','載入中'],['empty','空狀態'],['error','錯誤'],['success','成功']];
+$('states').innerHTML=STATES.map(([k,l])=>`<button data-st="${k}" aria-pressed="${k=='default'}">${l}</button>`).join('');
+function render(){
+ const s=S[cur];
+ document.querySelectorAll('.side button').forEach(b=>b.setAttribute('aria-current',+b.dataset.i===cur));
+ $('stitle').textContent=s.name;$('crumb').textContent=`${s.grp} › ${s.name}`;
+ $('stags').innerHTML=s.req.map(r=>`<a href="https://claude.ai/artifact/8QN5qdLLnLxsmjGpKsucuj">PRD ${r}</a>`).join('')+s.gs.map(n=>g(n).replace('<a ','<a ')).join('');
+ const shell=s.f=='phone'?`<div class="phone"><div class="sb"><span>9:41</span><span>5G ▮</span></div><div class="scr" id="scr">${s.html()}</div></div>`:`<div class="admin"><div class="scr" id="scr">${s.html()}</div></div>`;
+ $('dev').innerHTML=shell;
+ const box=$('dev').firstElementChild;
+ if(state=='loading')box.insertAdjacentHTML('beforeend',`<div class="ov">${'<div class="sk"></div>'.repeat(6)}<small>載入中…</small></div>`);
+ if(state=='empty')box.insertAdjacentHTML('beforeend',`<div class="ov">${s.empty}</div>`);
+ if(state=='error')box.insertAdjacentHTML('beforeend',`<div class="ov"><b style="color:var(--red)">⚠</b>${s.err}</div>`);
+ if(state=='success')toast(s.ok);
+ $('meta').innerHTML=`<p style="font-size:12px;margin:0">需求 ${s.req.join('、')}｜三方核對表 ${s.gs.map(g).join('、')}</p>`;
+ $('clist').innerHTML=s.comps.map((c,i)=>`<button data-ci="${i}" aria-pressed="false">${esc(c[0])}<small style="color:#999">｜${esc(c[1])}</small></button>`).join('');
+ showSpec(0);
+ if(s.id=='acat')dnd();
+}
+function showSpec(i){const s=S[cur],c=s.comps[i];if(!c)return;
+ document.querySelectorAll('.clist button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.ci===i));
+ $('spec').tBodies[0].innerHTML=[['名稱',c[0]],['類型',c[1]],['內容',c[2]],['互動',c[3]],['規格',c[4]]].map(([k,v])=>`<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join('');
+ document.querySelectorAll('#dev [data-c]').forEach(el=>el.classList.toggle('sel',el.dataset.c===c[0]));}
+function toast(m){const box=$('dev').firstElementChild;const t=document.createElement('div');t.className='toast';t.textContent=m;box.appendChild(t);setTimeout(()=>t.remove(),1800)}
+function dnd(){let drag=null;document.querySelectorAll('#dl .drag').forEach(el=>{
+ el.addEventListener('dragstart',()=>{drag=el;el.style.opacity=.4});el.addEventListener('dragend',()=>{el.style.opacity=1;document.querySelectorAll('.drag').forEach(d=>d.classList.remove('over'))});
+ el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('over')});el.addEventListener('dragleave',()=>el.classList.remove('over'));
+ el.addEventListener('drop',e=>{e.preventDefault();if(drag&&drag!==el){el.before(drag);toast('順序已儲存，前台已更新')}})})}
+$('side').addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(!b)return;cur=+b.dataset.i;state='default';syncStates();render()});
+$('states').addEventListener('click',e=>{const b=e.target.closest('button[data-st]');if(!b)return;state=b.dataset.st;syncStates();render()});
+function syncStates(){document.querySelectorAll('#states button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.st===state))}
+$('clist').addEventListener('click',e=>{const b=e.target.closest('button[data-ci]');if(b)showSpec(+b.dataset.ci)});
+$('dev').addEventListener('click',e=>{
+ const a=e.target.closest('[data-act]');const c=e.target.closest('[data-c]');
+ if(c&&!a){const i=S[cur].comps.findIndex(x=>x[0]===c.dataset.c);if(i>=0)showSpec(i)}
+ if(!a)return;const act=a.dataset.act;
+ if(act=='cat'){a.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===a));const n=$('catname');if(n)n.textContent=a.textContent+'｜熱門品牌'}
+ if(act=='big'){a.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===a));$('subs').innerHTML=subs(a.textContent)}
+ if(act=='pick'){a.parentElement.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',b===a))}
+ if(act=='clear'){document.querySelectorAll('#dev [data-c="條件標籤"]').forEach(r=>r.querySelectorAll('.chip').forEach((b,i)=>b.classList.toggle('on',i==0)))}
+ if(act=='star'){a.classList.toggle('on');a.textContent=a.classList.contains('on')?'★':'☆';const f=$('favn');if(f)f.textContent=`收藏（${a.classList.contains('on')?22:21}）`}
+ if(act=='go'){cur=S.findIndex(s=>s.id==a.dataset.to);state='default';syncStates();render()}
+ if(act=='toast')toast(a.dataset.msg);
+ if(act=='menu'){a.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===a));$('subm').innerHTML=subm(a.textContent)}
+ if(act=='leave'){$('leave').innerHTML=`<div class="dim"></div><div class="sheet" data-c="離開確認"><b>要儲存目前填的內容嗎？</b><button class="btn pri full" data-act="toast" data-msg="草稿已儲存">保留並離開</button><button class="btn full" data-act="close">繼續編輯</button></div>`}
+ if(act=='close'){$('leave').innerHTML=''}
+ if(act=='reject'){$('cf').innerHTML=`<div class="box" style="border-color:var(--red)"><b>確認不通過？</b><br>將全額退款給買家，商品退回賣家，無法復原。<div style="margin-top:6px"><button class="btn" data-act="cfx">取消</button> <button class="btn pri" data-act="toast" data-msg="已標記不通過，觸發全額退款">確認不通過</button></div></div>`}
+ if(act=='cfx'){$('cf').innerHTML=''}
+ if(act=='theme'){document.documentElement.style.setProperty('--th',a.dataset.col);toast('主題已套用：'+a.textContent.trim())}
+});
+$('dev').addEventListener('change',e=>{const a=e.target;
+ if(a.dataset.act=='decl'){const all=[...document.querySelectorAll('#dev [data-act="decl"]')].every(x=>x.checked);const p=$('pub');p.disabled=!all;p.style.opacity=all?1:.4}
+ if(a.dataset.act=='rule'){const map={'01 仿冒品、贗品與贓物':'經判定疑似仿冒品，依站規不得刊登。','06 洗版與重複張貼':'同一商品已刊登，請勿重複張貼。','16 商品刊登不實':'商品描述與實物不符，請依實際成色、附件與尺寸修正後重新送出。'};$('rt').value=map[a.value]||''}});
+render();
+}
+</script>
+</body>
+</html>
